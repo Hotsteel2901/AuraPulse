@@ -16,7 +16,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,7 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -33,7 +34,6 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -58,11 +59,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
@@ -72,15 +75,81 @@ import com.hotsteel.aurapulse.core.SafeHaptics
 import com.hotsteel.aurapulse.ui.AuraViewModel
 import com.hotsteel.aurapulse.ui.components.WaveProgressBar
 import com.hotsteel.aurapulse.ui.components.rememberPressScale
+import com.hotsteel.aurapulse.ui.glass.LiquidGlassPill
+import com.hotsteel.aurapulse.ui.glass.liquidGlassSurface
 import kotlin.math.cos
 import kotlin.math.sin
 
+internal enum class PlayerStageMode { COVER, LYRICS, QUEUE }
 internal enum class PlayerPanel { NONE, LYRICS, QUEUE, SOUND, TIMER }
 
-/**
- * Rotating shape ring behind the artwork. The display list is static and
- * rotation is applied as a layer transform.
- */
+/** Liquid Glass segmented pill switching between Cover, Inline Lyrics, and Inline Queue. */
+@Composable
+internal fun StageModeSwitcher(
+  mode: PlayerStageMode,
+  hasLyrics: Boolean,
+  onSelect: (PlayerStageMode) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val scheme = MaterialTheme.colorScheme
+  val isDark = scheme.surface.luminance() < 0.5f
+  Row(
+    modifier = modifier
+      .height(42.dp)
+      .liquidGlassSurface(
+        shape = CircleShape,
+        tint = if (isDark) scheme.surfaceContainerHigh.copy(alpha = 0.44f) else scheme.surface.copy(alpha = 0.60f),
+        blurRadius = 14.dp,
+        refractionHeight = 12.dp,
+        refractionAmount = 18.dp,
+        chromaticAberration = true,
+        elevated = false,
+      )
+      .padding(4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(2.dp),
+  ) {
+    listOf(
+      Triple(PlayerStageMode.COVER, R.string.player_stage_cover, false),
+      Triple(PlayerStageMode.LYRICS, R.string.player_lyrics, hasLyrics),
+      Triple(PlayerStageMode.QUEUE, R.string.player_queue, false),
+    ).forEach { (target, labelRes, dot) ->
+      val selected = mode == target
+      val bg by animateColorAsState(
+        targetValue = if (selected) scheme.primary.copy(alpha = 0.24f) else Color.Transparent,
+        label = "stageBg",
+      )
+      val fg by animateColorAsState(
+        targetValue = if (selected) scheme.primary else scheme.onSurfaceVariant,
+        label = "stageFg",
+      )
+      Row(
+        modifier = Modifier
+          .weight(1f)
+          .clip(CircleShape)
+          .background(bg)
+          .clickable { onSelect(target) }
+          .padding(vertical = 6.dp, horizontal = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          stringResource(labelRes),
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+          color = fg,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        if (dot) {
+          Box(Modifier.size(5.dp).clip(CircleShape).background(scheme.primary))
+        }
+      }
+    }
+  }
+}
+
+/** Rotating orbital glow ring behind the hero album artwork. */
 @Composable
 internal fun AuraRing(
   size: Dp,
@@ -103,7 +172,7 @@ internal fun AuraRing(
     label = "spin",
   )
   val ringBrush = remember(colors) {
-    Brush.sweepGradient(colors.map { it.copy(alpha = 0.55f) } + colors.first().copy(alpha = 0.55f))
+    Brush.sweepGradient(colors.map { it.copy(alpha = 0.62f) } + colors.first().copy(alpha = 0.62f))
   }
   Canvas(
     modifier
@@ -119,9 +188,9 @@ internal fun AuraRing(
     val inner = radius - 9.dp.toPx()
     for (index in 0..2) {
       drawArc(
-        color = colors[index].copy(alpha = 0.5f),
+        color = colors[index].copy(alpha = 0.52f),
         startAngle = index * 120f,
-        sweepAngle = 46f,
+        sweepAngle = 48f,
         useCenter = false,
         topLeft = Offset(center.x - inner, center.y - inner),
         size = Size(inner * 2, inner * 2),
@@ -132,8 +201,8 @@ internal fun AuraRing(
       val angle = Math.toRadians((index * 120).toDouble())
       val distance = radius - 22.dp.toPx()
       drawCircle(
-        color = colors[index].copy(alpha = 0.85f),
-        radius = (2.6f - index * 0.4f).dp.toPx(),
+        color = colors[index].copy(alpha = 0.88f),
+        radius = (2.8f - index * 0.4f).dp.toPx(),
         center = Offset(
           center.x + (cos(angle) * distance).toFloat(),
           center.y + (sin(angle) * distance).toFloat(),
@@ -143,17 +212,21 @@ internal fun AuraRing(
   }
 }
 
+/** Scrubbable wave seek bar with optional visual A–B loop span highlight. */
 @Composable
 internal fun WavySeekBar(
   positionMs: Long,
   durationMs: Long,
   canSeek: Boolean,
   playing: Boolean,
+  loopStartMs: Long?,
+  loopEndMs: Long?,
   onSeek: (Long) -> Unit,
 ) {
   var dragFraction by remember { mutableStateOf<Float?>(null) }
   val liveFraction = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
   val fraction = dragFraction ?: liveFraction
+  val loopHighlightColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.36f)
 
   Box(
     Modifier
@@ -188,6 +261,18 @@ internal fun WavySeekBar(
       ),
     contentAlignment = Alignment.Center,
   ) {
+    if (durationMs > 0 && loopStartMs != null && loopEndMs != null && loopEndMs > loopStartMs) {
+      Canvas(Modifier.fillMaxWidth().height(16.dp)) {
+        val startX = (loopStartMs.toFloat() / durationMs).coerceIn(0f, 1f) * size.width
+        val endX = (loopEndMs.toFloat() / durationMs).coerceIn(0f, 1f) * size.width
+        drawRoundRect(
+          color = loopHighlightColor,
+          topLeft = Offset(startX, 2.dp.toPx()),
+          size = Size((endX - startX).coerceAtLeast(4.dp.toPx()), size.height - 4.dp.toPx()),
+          cornerRadius = CornerRadius(6.dp.toPx()),
+        )
+      }
+    }
     WaveProgressBar(
       progress = fraction,
       modifier = Modifier.fillMaxWidth().height(30.dp),
@@ -197,9 +282,10 @@ internal fun WavySeekBar(
   }
 }
 
+/** Floating Liquid Glass Transport Control Dock. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun TransportRow(
+internal fun TransportDock(
   vm: AuraViewModel,
   playing: Boolean,
   shuffle: Boolean,
@@ -207,8 +293,22 @@ internal fun TransportRow(
   hapticsOn: Boolean,
 ) {
   val context = LocalContext.current
+  val scheme = MaterialTheme.colorScheme
+  val isDark = scheme.surface.luminance() < 0.5f
+
   Row(
-    Modifier.fillMaxWidth(),
+    Modifier
+      .fillMaxWidth()
+      .liquidGlassSurface(
+        shape = CircleShape,
+        tint = if (isDark) scheme.surfaceContainerHigh.copy(alpha = 0.42f) else scheme.surface.copy(alpha = 0.62f),
+        blurRadius = 18.dp,
+        refractionHeight = 16.dp,
+        refractionAmount = 24.dp,
+        chromaticAberration = true,
+        elevated = true,
+      )
+      .padding(horizontal = 12.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.SpaceBetween,
   ) {
@@ -219,15 +319,15 @@ internal fun TransportRow(
       Icon(
         Icons.Default.Shuffle,
         contentDescription = stringResource(R.string.shuffle),
-        tint = if (shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        tint = if (shuffle) scheme.primary else scheme.onSurfaceVariant,
       )
     }
-    IconButton(onClick = vm::previous, modifier = Modifier.size(52.dp)) {
-      Icon(Icons.Default.SkipPrevious, contentDescription = stringResource(R.string.previous_track), modifier = Modifier.size(32.dp))
+    IconButton(onClick = vm::previous, modifier = Modifier.size(50.dp)) {
+      Icon(Icons.Default.SkipPrevious, contentDescription = stringResource(R.string.previous_track), modifier = Modifier.size(30.dp))
     }
-    PlayPauseButton(vm, playing, hapticsOn)
-    IconButton(onClick = vm::next, modifier = Modifier.size(52.dp)) {
-      Icon(Icons.Default.SkipNext, contentDescription = stringResource(R.string.next_track), modifier = Modifier.size(32.dp))
+    PlayPauseOrb(vm, playing, hapticsOn)
+    IconButton(onClick = vm::next, modifier = Modifier.size(50.dp)) {
+      Icon(Icons.Default.SkipNext, contentDescription = stringResource(R.string.next_track), modifier = Modifier.size(30.dp))
     }
     IconButton(onClick = {
       if (hapticsOn) SafeHaptics.tick(context)
@@ -240,31 +340,31 @@ internal fun TransportRow(
           Player.REPEAT_MODE_ALL -> stringResource(R.string.repeat_all)
           else -> stringResource(R.string.repeat_off)
         },
-        tint = if (repeat == Player.REPEAT_MODE_OFF) {
-          MaterialTheme.colorScheme.onSurfaceVariant
-        } else {
-          MaterialTheme.colorScheme.primary
-        },
+        tint = if (repeat == Player.REPEAT_MODE_OFF) scheme.onSurfaceVariant else scheme.primary,
       )
     }
   }
 }
 
 @Composable
-private fun PlayPauseButton(vm: AuraViewModel, playing: Boolean, hapticsOn: Boolean) {
+private fun PlayPauseOrb(vm: AuraViewModel, playing: Boolean, hapticsOn: Boolean) {
   val context = LocalContext.current
   var lastToggle by remember { mutableLongStateOf(0L) }
   val interaction = remember { MutableInteractionSource() }
-  val scale = rememberPressScale(interaction, 0.92f)
+  val scale = rememberPressScale(interaction, 0.91f)
   Box(
     modifier = Modifier
-      .size(84.dp)
+      .size(72.dp)
       .graphicsLayer { scaleX = scale; scaleY = scale }
       .clip(CircleShape)
-      .background(MaterialTheme.colorScheme.primary)
+      .background(
+        Brush.linearGradient(
+          listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary),
+        ),
+      )
       .clickable(
         interactionSource = interaction,
-        indication = ripple(bounded = true, radius = 42.dp),
+        indication = ripple(bounded = true, radius = 36.dp),
         role = Role.Button,
         onClick = toggle@{
           val now = SystemClock.uptimeMillis()
@@ -280,92 +380,65 @@ private fun PlayPauseButton(vm: AuraViewModel, playing: Boolean, hapticsOn: Bool
       if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
       contentDescription = stringResource(if (playing) R.string.pause else R.string.play),
       tint = MaterialTheme.colorScheme.onPrimary,
-      modifier = Modifier.size(40.dp),
+      modifier = Modifier.size(36.dp),
     )
   }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** Bottom row of tactile Liquid Glass utility pills in Now Playing. */
 @Composable
-internal fun PanelChips(
-  panel: PlayerPanel,
+internal fun PlayerActionRow(
+  favorite: Boolean,
   sleepActive: Boolean,
-  hasLyrics: Boolean,
-  onPick: (PlayerPanel) -> Unit,
+  soundModified: Boolean,
+  onToggleFavorite: () -> Unit,
+  onOpenSound: () -> Unit,
+  onOpenEqualizer: () -> Unit,
+  onOpenTimer: () -> Unit,
 ) {
   Row(
     Modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    PanelChip(
-      label = stringResource(R.string.player_lyrics),
-      icon = Icons.Default.Subtitles,
-      selected = panel == PlayerPanel.LYRICS,
-      badge = hasLyrics,
+    LiquidGlassPill(
+      onClick = onToggleFavorite,
+      selected = favorite,
       modifier = Modifier.weight(1f),
-    ) { onPick(PlayerPanel.LYRICS) }
-    PanelChip(
-      label = stringResource(R.string.player_queue),
-      icon = Icons.AutoMirrored.Filled.QueueMusic,
-      selected = panel == PlayerPanel.QUEUE,
-      modifier = Modifier.weight(1f),
-    ) { onPick(PlayerPanel.QUEUE) }
-    PanelChip(
-      label = stringResource(R.string.player_sound),
-      icon = Icons.Default.GraphicEq,
-      selected = panel == PlayerPanel.SOUND,
-      modifier = Modifier.weight(1f),
-    ) { onPick(PlayerPanel.SOUND) }
-    PanelChip(
-      label = stringResource(R.string.player_timer),
-      icon = Icons.Default.Timer,
-      selected = panel == PlayerPanel.TIMER,
-      badge = sleepActive,
-      modifier = Modifier.weight(1f),
-    ) { onPick(PlayerPanel.TIMER) }
-  }
-}
-
-@Composable
-private fun PanelChip(
-  label: String,
-  icon: ImageVector,
-  selected: Boolean,
-  modifier: Modifier = Modifier,
-  badge: Boolean = false,
-  onClick: () -> Unit,
-) {
-  val container by animateColorAsState(
-    targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-    label = "chip",
-  )
-  val content by animateColorAsState(
-    targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-    label = "chipContent",
-  )
-  Column(
-    modifier
-      .clip(MaterialTheme.shapes.large)
-      .background(container)
-      .clickable(onClick = onClick)
-      .padding(vertical = 10.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(3.dp),
-  ) {
-    Box {
-      Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
-      if (badge) {
-        Box(
-          Modifier
-            .align(Alignment.TopEnd)
-            .size(6.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary),
-        )
-      }
+      contentPaddingHorizontal = 8.dp,
+      contentPaddingVertical = 10.dp,
+    ) {
+      Icon(
+        if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+        contentDescription = stringResource(if (favorite) R.string.favorite_remove else R.string.favorite_add),
+        modifier = Modifier.size(20.dp),
+      )
     }
-    Text(label, style = MaterialTheme.typography.labelSmall, color = content, maxLines = 1)
+    LiquidGlassPill(
+      onClick = onOpenSound,
+      selected = soundModified,
+      modifier = Modifier.weight(1f),
+      contentPaddingHorizontal = 8.dp,
+      contentPaddingVertical = 10.dp,
+    ) {
+      Icon(Icons.Default.GraphicEq, contentDescription = stringResource(R.string.player_sound), modifier = Modifier.size(20.dp))
+    }
+    LiquidGlassPill(
+      onClick = onOpenEqualizer,
+      selected = false,
+      modifier = Modifier.weight(1f),
+      contentPaddingHorizontal = 8.dp,
+      contentPaddingVertical = 10.dp,
+    ) {
+      Icon(Icons.Default.Equalizer, contentDescription = stringResource(R.string.open_equalizer), modifier = Modifier.size(20.dp))
+    }
+    LiquidGlassPill(
+      onClick = onOpenTimer,
+      selected = sleepActive,
+      modifier = Modifier.weight(1f),
+      contentPaddingHorizontal = 8.dp,
+      contentPaddingVertical = 10.dp,
+    ) {
+      Icon(Icons.Default.Timer, contentDescription = stringResource(R.string.player_timer), modifier = Modifier.size(20.dp))
+    }
   }
 }

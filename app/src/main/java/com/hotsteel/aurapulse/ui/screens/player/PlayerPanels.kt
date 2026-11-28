@@ -13,13 +13,14 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -77,83 +78,13 @@ import com.hotsteel.aurapulse.playback.SleepState
 import com.hotsteel.aurapulse.ui.AuraViewModel
 import com.hotsteel.aurapulse.ui.components.Artwork
 import com.hotsteel.aurapulse.ui.components.PlayingBars
+import com.hotsteel.aurapulse.ui.glass.LiquidGlassCard
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+/** Full-stage inline synced lyrics embedded directly in the Now Playing glass canvas. */
 @Composable
-internal fun PlayerSheet(
-  panel: PlayerPanel,
-  onSwitch: (PlayerPanel) -> Unit,
-  onClose: () -> Unit,
-  vm: AuraViewModel,
-  track: TrackEntity,
-  enhancements: EnhancementState,
-  sleep: SleepState,
-  onOpenEqualizer: () -> Unit,
-) {
-  val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-  ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet) {
-    Column(Modifier.fillMaxWidth()) {
-      Row(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          when (panel) {
-            PlayerPanel.LYRICS -> stringResource(R.string.lyrics_title)
-            PlayerPanel.QUEUE -> stringResource(R.string.queue_title)
-            PlayerPanel.SOUND -> stringResource(R.string.sound_controls)
-            else -> stringResource(R.string.sleep_timer)
-          },
-          style = MaterialTheme.typography.titleLargeEmphasized,
-          modifier = Modifier.weight(1f),
-        )
-        IconButton(onClick = onClose) {
-          Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close))
-        }
-      }
-      Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        listOf(
-          PlayerPanel.LYRICS to R.string.player_lyrics,
-          PlayerPanel.QUEUE to R.string.player_queue,
-          PlayerPanel.SOUND to R.string.player_sound,
-          PlayerPanel.TIMER to R.string.player_timer,
-        ).forEach { (target, label) ->
-          Surface(
-            color = if (panel == target) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = if (panel == target) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-            shape = CircleShape,
-            modifier = Modifier.weight(1f).clickable { onSwitch(target) },
-          ) {
-            Text(
-              stringResource(label),
-              style = MaterialTheme.typography.labelMedium,
-              textAlign = TextAlign.Center,
-              maxLines = 1,
-              modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
-            )
-          }
-        }
-      }
-      Spacer(Modifier.height(8.dp))
-      when (panel) {
-        PlayerPanel.LYRICS -> LyricsPanel(vm, track)
-        PlayerPanel.QUEUE -> QueuePanel(vm)
-        PlayerPanel.SOUND -> SoundPanel(vm, enhancements, onOpenEqualizer)
-        PlayerPanel.TIMER -> TimerPanel(vm, sleep)
-        PlayerPanel.NONE -> Unit
-      }
-      Spacer(Modifier.height(26.dp))
-    }
-  }
-}
-
-@Composable
-private fun LyricsPanel(vm: AuraViewModel, track: TrackEntity) {
+internal fun InlineLyricsStage(vm: AuraViewModel, track: TrackEntity) {
   val bundle by vm.lyrics.collectAsStateWithLifecycle()
   val playback by vm.playback.collectAsStateWithLifecycle()
   val context = LocalContext.current
@@ -172,38 +103,44 @@ private fun LyricsPanel(vm: AuraViewModel, track: TrackEntity) {
   val lyrics = bundle?.takeIf { it.trackId == track.id }?.lyrics
   val offset = bundle?.takeIf { it.trackId == track.id }?.offsetMs ?: 0
 
-  if (lyrics == null || lyrics.lines.isEmpty()) {
-    Column(
-      Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-      Text(stringResource(R.string.lyrics_empty), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-      Text(
-        stringResource(R.string.lyrics_empty_hint),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-      )
-      FilledTonalButton(onClick = { picker.launch(arrayOf("text/*", "application/octet-stream", "*/*")) }) {
-        Text(stringResource(R.string.lyrics_attach))
+  LiquidGlassCard(
+    modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
+    cornerRadius = 28.dp,
+    padding = 14.dp,
+  ) {
+    if (lyrics == null || lyrics.lines.isEmpty()) {
+      Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.padding(horizontal = 20.dp),
+        ) {
+          Text(stringResource(R.string.lyrics_empty), style = MaterialTheme.typography.titleMedium)
+          Text(
+            stringResource(R.string.lyrics_empty_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+          )
+          FilledTonalButton(onClick = { picker.launch(arrayOf("text/*", "application/octet-stream", "*/*")) }) {
+            Text(stringResource(R.string.lyrics_attach))
+          }
+        }
+      }
+      return@LiquidGlassCard
+    }
+
+    val index = if (lyrics.synced) lyrics.indexAt(playback.positionMs - offset) else -1
+    LaunchedEffect(index, follow) {
+      if (follow && index >= 0) {
+        listState.animateScrollToItem(index.coerceAtLeast(0), scrollOffset = -120)
       }
     }
-    return
-  }
 
-  val index = if (lyrics.synced) lyrics.indexAt(playback.positionMs - offset) else -1
-  LaunchedEffect(index, follow) {
-    if (follow && index >= 0) {
-      listState.animateScrollToItem(index.coerceAtLeast(0), scrollOffset = -120)
-    }
-  }
-
-  Column(Modifier.fillMaxWidth()) {
     Row(
-      Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+      Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
       TextButton(onClick = { vm.setLyricsOffset(track.id, offset - 500) }) { Text("−0.5s") }
       Text(
@@ -220,14 +157,14 @@ private fun LyricsPanel(vm: AuraViewModel, track: TrackEntity) {
         stringResource(R.string.lyrics_unsynced),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.tertiary,
-        modifier = Modifier.padding(horizontal = 20.dp),
+        modifier = Modifier.padding(horizontal = 8.dp),
       )
     }
     LazyColumn(
       state = listState,
-      modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 420.dp),
-      contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-      verticalArrangement = Arrangement.spacedBy(2.dp),
+      modifier = Modifier.weight(1f).fillMaxWidth(),
+      contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
       itemsIndexed(lyrics.lines) { lineIndex, line ->
         LyricRow(
@@ -238,69 +175,49 @@ private fun LyricsPanel(vm: AuraViewModel, track: TrackEntity) {
         )
       }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-      Text(stringResource(R.string.lyrics_follow), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+      Text(stringResource(R.string.lyrics_follow), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
       Switch(checked = follow, onCheckedChange = { follow = it })
     }
   }
 }
 
+/** Full-stage inline interactive queue embedded directly in the Now Playing glass canvas. */
 @Composable
-private fun LyricRow(line: LyricLine, active: Boolean, synced: Boolean, onClick: () -> Unit) {
-  val color by animateColorAsState(
-    targetValue = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-    label = "lyricColor",
-  )
-  val scale by animateFloatAsState(
-    targetValue = if (active) 1f else 0.96f,
-    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-    label = "lyricScale",
-  )
-  Text(
-    line.text.ifBlank { "♪" },
-    style = if (active) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-    color = color,
-    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-    modifier = Modifier
-      .fillMaxWidth()
-      .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0.5f) }
-      .clip(MaterialTheme.shapes.small)
-      .clickable(enabled = synced, onClick = onClick)
-      .padding(vertical = 7.dp, horizontal = 4.dp),
-  )
-}
-
-@Composable
-private fun QueuePanel(vm: AuraViewModel) {
+internal fun InlineQueueStage(vm: AuraViewModel) {
   val queue by vm.queue.collectAsStateWithLifecycle()
   val playback by vm.playback.collectAsStateWithLifecycle()
 
-  Column(Modifier.fillMaxWidth()) {
+  LiquidGlassCard(
+    modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
+    cornerRadius = 28.dp,
+    padding = 12.dp,
+  ) {
     Row(
-      Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+      Modifier.fillMaxWidth().padding(horizontal = 6.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(
         stringResource(R.string.queue_count, queue.size),
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.weight(1f),
       )
       TextButton(onClick = vm::clearQueue) { Text(stringResource(R.string.queue_clear)) }
     }
     if (queue.isEmpty()) {
-      Text(
-        stringResource(R.string.queue_empty),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
-      )
-      return
+      Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(
+          stringResource(R.string.queue_empty),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      return@LiquidGlassCard
     }
     LazyColumn(
-      Modifier.fillMaxWidth().heightIn(max = 460.dp),
-      contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+      modifier = Modifier.weight(1f).fillMaxWidth(),
+      contentPadding = PaddingValues(vertical = 4.dp),
     ) {
       itemsIndexed(queue, key = { index, item -> "${item.id}_$index" }) { index, item ->
         val current = index == playback.index
@@ -310,9 +227,9 @@ private fun QueuePanel(vm: AuraViewModel) {
             .clip(MaterialTheme.shapes.medium)
             .background(if (current) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else Color.Transparent)
             .clickable { vm.seekToIndex(index) }
-            .padding(start = 8.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 6.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           Text(
             "${index + 1}",
@@ -338,21 +255,113 @@ private fun QueuePanel(vm: AuraViewModel) {
             )
           }
           if (current && playback.playing) PlayingBars()
-          IconButton(onClick = { vm.moveQueue(index, index - 1) }, enabled = index > 0, modifier = Modifier.size(34.dp)) {
-            Icon(Icons.Default.ArrowUpward, contentDescription = stringResource(R.string.move_up), modifier = Modifier.size(18.dp))
+          IconButton(onClick = { vm.moveQueue(index, index - 1) }, enabled = index > 0, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Default.ArrowUpward, contentDescription = stringResource(R.string.move_up), modifier = Modifier.size(16.dp))
           }
           IconButton(
             onClick = { vm.moveQueue(index, index + 1) },
             enabled = index < queue.lastIndex,
-            modifier = Modifier.size(34.dp),
+            modifier = Modifier.size(32.dp),
           ) {
-            Icon(Icons.Default.ArrowDownward, contentDescription = stringResource(R.string.move_down), modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.ArrowDownward, contentDescription = stringResource(R.string.move_down), modifier = Modifier.size(16.dp))
           }
-          IconButton(onClick = { vm.removeQueue(index) }, modifier = Modifier.size(34.dp)) {
-            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.remove_from_queue), modifier = Modifier.size(18.dp))
+          IconButton(onClick = { vm.removeQueue(index) }, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.remove_from_queue), modifier = Modifier.size(16.dp))
           }
         }
       }
+    }
+  }
+}
+
+@Composable
+private fun LyricRow(line: LyricLine, active: Boolean, synced: Boolean, onClick: () -> Unit) {
+  val color by animateColorAsState(
+    targetValue = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+    label = "lyricColor",
+  )
+  val scale by animateFloatAsState(
+    targetValue = if (active) 1.02f else 0.96f,
+    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+    label = "lyricScale",
+  )
+  Text(
+    line.text.ifBlank { "♪" },
+    style = if (active) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+    color = color,
+    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+    modifier = Modifier
+      .fillMaxWidth()
+      .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0.5f) }
+      .clip(MaterialTheme.shapes.small)
+      .clickable(enabled = synced, onClick = onClick)
+      .padding(vertical = 7.dp, horizontal = 6.dp),
+  )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun PlayerSheet(
+  panel: PlayerPanel,
+  onSwitch: (PlayerPanel) -> Unit,
+  onClose: () -> Unit,
+  vm: AuraViewModel,
+  track: TrackEntity,
+  enhancements: EnhancementState,
+  sleep: SleepState,
+  onOpenEqualizer: () -> Unit,
+) {
+  val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet) {
+    Column(Modifier.fillMaxWidth()) {
+      Row(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          when (panel) {
+            PlayerPanel.SOUND -> stringResource(R.string.sound_controls)
+            else -> stringResource(R.string.sleep_timer)
+          },
+          style = MaterialTheme.typography.titleLargeEmphasized,
+          modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = onClose) {
+          Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close))
+        }
+      }
+      Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        listOf(
+          PlayerPanel.SOUND to R.string.player_sound,
+          PlayerPanel.TIMER to R.string.player_timer,
+        ).forEach { (target, label) ->
+          Surface(
+            color = if (panel == target) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = if (panel == target) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            shape = CircleShape,
+            modifier = Modifier.weight(1f).clickable { onSwitch(target) },
+          ) {
+            Text(
+              stringResource(label),
+              style = MaterialTheme.typography.labelMedium,
+              textAlign = TextAlign.Center,
+              maxLines = 1,
+              modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+            )
+          }
+        }
+      }
+      Spacer(Modifier.height(8.dp))
+      when (panel) {
+        PlayerPanel.SOUND -> SoundPanel(vm, enhancements, onOpenEqualizer)
+        PlayerPanel.TIMER -> TimerPanel(vm, sleep)
+        else -> Unit
+      }
+      Spacer(Modifier.height(26.dp))
     }
   }
 }
@@ -370,7 +379,6 @@ private fun SoundPanel(vm: AuraViewModel, enhancements: EnhancementState, onOpen
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
     }
-
     ValueSlider(
       label = stringResource(R.string.speed_value, fmt.speed(enhancements.speed)),
       value = enhancements.speed,
@@ -398,7 +406,6 @@ private fun SoundPanel(vm: AuraViewModel, enhancements: EnhancementState, onOpen
       }
     }
     Spacer(Modifier.height(6.dp))
-
     ValueSlider(
       label = stringResource(R.string.pitch_value, fmt.speed(enhancements.pitch)),
       value = enhancements.pitch,
@@ -411,7 +418,6 @@ private fun SoundPanel(vm: AuraViewModel, enhancements: EnhancementState, onOpen
       range = 0f..1f,
       onChange = vm::setVolume,
     )
-
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
         Text(stringResource(R.string.skip_silence), style = MaterialTheme.typography.bodyLarge)
@@ -423,7 +429,6 @@ private fun SoundPanel(vm: AuraViewModel, enhancements: EnhancementState, onOpen
       }
       Switch(checked = enhancements.skipSilence, onCheckedChange = vm::setSkipSilence)
     }
-
     Spacer(Modifier.height(10.dp))
     Text(
       if (enhancements.looping) {

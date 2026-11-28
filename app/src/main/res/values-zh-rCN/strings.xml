@@ -411,4 +411,16 @@
     <string name="remove_track_title">移除此曲目？</string>
     <string name="remove_track_body">仅从 AuraPulse 移除，不会删除你的原始文件。</string>
     <string name="singles_album">单曲</string>
+
+    <string name="settings_liquid_glass">液态玻璃（Liquid Glass）</string>
+    <string name="settings_liquid_glass_desc">在 Android 12+ 上启用实时背景折射、鲜活度与磨砂液态玻璃质感</string>
+    <string name="settings_glass_intensity">玻璃折射强度</string>
+    <string name="library_continue_listening">继续收听</string>
+    <string name="library_resume_playback">继续播放</string>
+    <string name="player_stage_cover">封面</string>
+    <string name="quick_access_favorites">我喜欢</string>
+    <string name="quick_access_playlists">歌单</string>
+    <string name="quick_access_downloads">离线下载</string>
+    <string name="quick_access_all_tracks">全部曲目</string>
+    <string name="swipe_to_skip_hint">左右滑动切歌</string>
 </resources>

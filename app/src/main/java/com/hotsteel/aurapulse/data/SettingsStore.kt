@@ -5,7 +5,6 @@ import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK, BLACK }
 enum class Palette { AURA, EMBER, TIDE, BLOOM, GRAPHITE, SOLAR }
@@ -22,6 +21,8 @@ data class AppSettings(
   val motion: MotionLevel = MotionLevel.FULL,
   val haptics: Boolean = true,
   val cornerScale: Float = 1f,
+  val liquidGlass: Boolean = true,
+  val glassIntensity: Float = 1f,
   val resumeOnLaunch: Boolean = true,
   val librarySort: TrackSort = TrackSort.ADDED,
   val libraryFilter: LibraryFilter = LibraryFilter.ALL,
@@ -31,8 +32,7 @@ data class AppSettings(
 )
 
 /**
- * Single source of truth for presentation preferences. Small, synchronous and
- * copy-on-write so Compose can observe it without a database round trip.
+ * Single source of truth for presentation and Liquid Glass preferences.
  */
 class SettingsStore(context: Context) {
   private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -66,6 +66,8 @@ class SettingsStore(context: Context) {
     motion = enum(prefs.getString("motion", null), MotionLevel.FULL),
     haptics = prefs.getBoolean("haptics", true),
     cornerScale = prefs.getFloat("corner_scale", 1f).coerceIn(0.4f, 1.6f),
+    liquidGlass = prefs.getBoolean("liquid_glass", true),
+    glassIntensity = prefs.getFloat("glass_intensity", 1f).coerceIn(0.5f, 1.5f),
     resumeOnLaunch = prefs.getBoolean("resume", true),
     librarySort = enum(prefs.getString("sort", null), TrackSort.ADDED),
     libraryFilter = enum(prefs.getString("filter", null), LibraryFilter.ALL),
@@ -84,6 +86,8 @@ class SettingsStore(context: Context) {
       putString("motion", settings.motion.name)
       putBoolean("haptics", settings.haptics)
       putFloat("corner_scale", settings.cornerScale)
+      putBoolean("liquid_glass", settings.liquidGlass)
+      putFloat("glass_intensity", settings.glassIntensity)
       putBoolean("resume", settings.resumeOnLaunch)
       putString("sort", settings.librarySort.name)
       putString("filter", settings.libraryFilter.name)

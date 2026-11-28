@@ -1,6 +1,7 @@
 package com.hotsteel.aurapulse.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +23,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hotsteel.aurapulse.R
 import com.hotsteel.aurapulse.data.library.PlaylistEntity
+import com.hotsteel.aurapulse.ui.glass.LiquidGlassCard
 import com.hotsteel.aurapulse.ui.theme.hueGradient
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -81,7 +82,7 @@ fun PageHeader(
   modifier: Modifier = Modifier,
   trailing: (@Composable () -> Unit)? = null,
 ) {
-  Column(modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+  Column(modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
         Text(
@@ -89,7 +90,7 @@ fun PageHeader(
           style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.primary,
           fontWeight = FontWeight.SemiBold,
-          letterSpacing = 1.6.sp,
+          letterSpacing = 1.8.sp,
         )
         Spacer(Modifier.height(4.dp))
         Text(
@@ -109,19 +110,23 @@ fun PageHeader(
   }
 }
 
+/**
+ * Glassmorphic bento surface card shared across Settings, Discover, Insights,
+ * Equalizer, Account, Downloads, and About screens.
+ */
 @Composable
 fun SurfaceCard(
   modifier: Modifier = Modifier,
-  color: Color = MaterialTheme.colorScheme.surfaceContainer,
+  color: Color = Color.Unspecified,
   content: @Composable ColumnScope.() -> Unit,
 ) {
-  Surface(
-    modifier = modifier.fillMaxWidth(),
-    shape = MaterialTheme.shapes.large,
-    color = color,
-  ) {
-    Column(Modifier.padding(18.dp), content = content)
-  }
+  LiquidGlassCard(
+    modifier = modifier,
+    cornerRadius = 26.dp,
+    tint = color,
+    padding = 18.dp,
+    content = content,
+  )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -138,12 +143,13 @@ fun EmptyState(
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     Box(
-      Modifier.size(86.dp).clip(MaterialShapes.Cookie9Sided.toShape())
+      Modifier.size(88.dp).clip(MaterialShapes.Cookie9Sided.toShape())
         .background(
           Brush.linearGradient(
             listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.tertiaryContainer),
           ),
-        ),
+        )
+        .border(1.dp, Color.White.copy(alpha = 0.28f), MaterialShapes.Cookie9Sided.toShape()),
       contentAlignment = Alignment.Center,
     ) {
       Icon(
@@ -206,21 +212,29 @@ fun MixCard(
   modifier: Modifier = Modifier,
 ) {
   val interaction = remember { MutableInteractionSource() }
-  val scale = rememberPressScale(interaction, 0.96f)
+  val scale = rememberPressScale(interaction, 0.955f)
+  val shape = MaterialTheme.shapes.large
   Box(
-    modifier.width(186.dp).height(122.dp)
+    modifier.width(192.dp).height(126.dp)
       .scale(scale)
-      .clip(MaterialTheme.shapes.large)
+      .clip(shape)
       .background(Brush.linearGradient(colors))
+      .border(
+        1.dp,
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.08f))),
+        shape,
+      )
       .clickable(interactionSource = interaction, indication = null, onClick = onClick)
       .padding(16.dp),
   ) {
     Column(Modifier.align(Alignment.BottomStart)) {
       Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
-      Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.78f))
+      Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.82f))
     }
     Box(
-      Modifier.align(Alignment.TopEnd).size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)),
+      Modifier.align(Alignment.TopEnd).size(36.dp).clip(CircleShape)
+        .background(Color.White.copy(alpha = 0.24f))
+        .border(0.75.dp, Color.White.copy(alpha = 0.45f), CircleShape),
       contentAlignment = Alignment.Center,
     ) {
       Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
@@ -231,17 +245,28 @@ fun MixCard(
 @Composable
 fun PlaylistCard(playlist: PlaylistEntity, trackCount: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
   val colors = hueGradient(playlist.accent * 57f + 20f)
-  Column(modifier.width(150.dp).clickable(onClick = onClick)) {
+  val interaction = remember { MutableInteractionSource() }
+  val scale = rememberPressScale(interaction, 0.96f)
+  val shape = MaterialTheme.shapes.large
+  Column(
+    modifier.width(152.dp).scale(scale)
+      .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+  ) {
     Box(
-      Modifier.size(150.dp).clip(MaterialTheme.shapes.large)
-        .background(Brush.linearGradient(colors)),
+      Modifier.size(152.dp).clip(shape)
+        .background(Brush.linearGradient(colors))
+        .border(
+          1.dp,
+          Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.08f))),
+          shape,
+        ),
       contentAlignment = Alignment.Center,
     ) {
       Icon(
         Icons.AutoMirrored.Filled.QueueMusic,
         contentDescription = null,
-        tint = Color.White.copy(alpha = 0.9f),
-        modifier = Modifier.size(44.dp),
+        tint = Color.White.copy(alpha = 0.92f),
+        modifier = Modifier.size(46.dp),
       )
     }
     Spacer(Modifier.height(8.dp))

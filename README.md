@@ -1,6 +1,6 @@
 # AuraPulse
 
-一个把「自己的音频」放回中心的 Android 音乐播放器。不需要账号即可播放；Material 3 Expressive 完整落地；所有在线功能只联系你能看见的接口。
+一个把「自己的音频」放回中心的 Android 音乐播放器。不需要账号即可播放；基于 [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) 全面重做的 Liquid Glass 液态玻璃交互与 Material 3 Expressive 融合设计；所有在线功能只联系你能看见的接口。
 
 [简体中文](#简体中文) · [English](#english)
 
@@ -89,6 +89,7 @@ app/src/main/java/com/hotsteel/aurapulse/
 │   └── SettingsStore.kt
 ├── playback/       MediaSessionService、PlaybackController、音效、变速、睡眠定时
 ├── ui/
+│   ├── glass/        Kyant0 AndroidLiquidGlass 折射原语与悬浮液态玻璃底栏
 │   ├── coordinator/  按域拆分的 5 个状态协调器（资料库/发现/下载/歌词/同步）
 │   ├── components/   模块化 UI 组件（封面/视觉动效/卡片/曲目行/操作表/迷你播放器）
 │   ├── screens/      模块化页面（含 player/ 与 library/ 子模块）

@@ -83,7 +83,7 @@ fun SettingsScreen(
 
   LaunchedEffect(Unit) { vm.refreshStorage() }
 
-  LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 120.dp), modifier = Modifier.fillMaxSize()) {
+  LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 184.dp), modifier = Modifier.fillMaxSize()) {
     item("header") {
       PageHeader(
         eyebrow = stringResource(R.string.app_name),
@@ -213,6 +213,30 @@ fun SettingsScreen(
               )
             }
           }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        LabeledRow(
+          title = stringResource(R.string.settings_liquid_glass),
+          subtitle = stringResource(R.string.settings_liquid_glass_desc),
+          trailing = {
+            Switch(
+              checked = settings.liquidGlass,
+              onCheckedChange = { enabled -> vm.updateSettings { it.copy(liquidGlass = enabled) } },
+            )
+          },
+        )
+        if (settings.liquidGlass) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.settings_glass_intensity), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+            Text("${(settings.glassIntensity * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
+          }
+          Slider(
+            value = settings.glassIntensity,
+            onValueChange = { value -> vm.updateSettings { it.copy(glassIntensity = value) } },
+            valueRange = 0.5f..1.5f,
+            steps = 4,
+          )
         }
 
         Spacer(Modifier.height(12.dp))

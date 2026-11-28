@@ -429,4 +429,16 @@
     <string name="remove_track_title">Remove track?</string>
     <string name="remove_track_body">It is removed from AuraPulse. The original file is never deleted.</string>
     <string name="singles_album">Singles</string>
+
+    <string name="settings_liquid_glass">Liquid Glass</string>
+    <string name="settings_liquid_glass_desc">Real-time backdrop refraction, vibrancy and frosted glass surfaces on Android 12+</string>
+    <string name="settings_glass_intensity">Glass refraction intensity</string>
+    <string name="library_continue_listening">Continue listening</string>
+    <string name="library_resume_playback">Resume</string>
+    <string name="player_stage_cover">Cover</string>
+    <string name="quick_access_favorites">Favourites</string>
+    <string name="quick_access_playlists">Playlists</string>
+    <string name="quick_access_downloads">Offline</string>
+    <string name="quick_access_all_tracks">All tracks</string>
+    <string name="swipe_to_skip_hint">Swipe to switch tracks</string>
 </resources>

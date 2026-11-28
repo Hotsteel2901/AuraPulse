@@ -20,12 +20,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Link
@@ -36,13 +34,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -66,11 +61,16 @@ import com.hotsteel.aurapulse.ui.AuraViewModel
 import com.hotsteel.aurapulse.ui.components.EmptyState
 import com.hotsteel.aurapulse.ui.components.PageHeader
 import com.hotsteel.aurapulse.ui.components.TrackRow
+import com.hotsteel.aurapulse.ui.glass.LiquidGlassBar
+import com.hotsteel.aurapulse.ui.glass.LiquidGlassIconButton
+import com.hotsteel.aurapulse.ui.glass.LiquidGlassPill
 import com.hotsteel.aurapulse.ui.screens.library.AlbumGridRow
 import com.hotsteel.aurapulse.ui.screens.library.ArtistListRow
+import com.hotsteel.aurapulse.ui.screens.library.ContinueListeningCard
 import com.hotsteel.aurapulse.ui.screens.library.LibrarySegments
 import com.hotsteel.aurapulse.ui.screens.library.LibraryTab
 import com.hotsteel.aurapulse.ui.screens.library.PlaylistsSection
+import com.hotsteel.aurapulse.ui.screens.library.QuickAccessBentoGrid
 import com.hotsteel.aurapulse.ui.screens.library.RecentTracksSection
 import com.hotsteel.aurapulse.ui.screens.library.SmartMixesSection
 import com.hotsteel.aurapulse.ui.screens.library.StatChip
@@ -101,6 +101,7 @@ fun LibraryScreen(
   val playlists by vm.playlists.collectAsStateWithLifecycle()
   val playback by vm.playback.collectAsStateWithLifecycle()
   val favorites by vm.favorites.collectAsStateWithLifecycle()
+  val history by vm.history.collectAsStateWithLifecycle()
   val stats by vm.stats.collectAsStateWithLifecycle()
   val settings by vm.settings.collectAsStateWithLifecycle()
   val selection by vm.selection.collectAsStateWithLifecycle()
@@ -135,6 +136,10 @@ fun LibraryScreen(
   }
   val totalMs = remember(tracks) { tracks.sumOf { it.durationMs } }
   val recent = remember(tracks) { tracks.sortedByDescending { it.addedAt }.take(12) }
+  val downloadedCount = remember(tracks) { tracks.count { it.downloadedPath != null } }
+  val resumeTrack = remember(playback.track, history, tracks) {
+    playback.track ?: history.firstOrNull()?.let { id -> tracks.firstOrNull { it.id == id } }
+  }
 
   Scaffold(
     containerColor = Color.Transparent,
@@ -144,13 +149,12 @@ fun LibraryScreen(
         enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
         exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
       ) {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainerHigh,
-          shape = RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp),
-          modifier = Modifier.fillMaxWidth(),
+        LiquidGlassBar(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+          cornerRadius = 24.dp,
         ) {
           Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Text(
@@ -169,41 +173,13 @@ fun LibraryScreen(
         }
       }
     },
-    floatingActionButton = {
-      if (!selectionMode) {
-        Box {
-          ExtendedFloatingActionButton(
-            onClick = { importMenu = true },
-            icon = { Icon(Icons.Default.Add, contentDescription = null) },
-            text = { Text(stringResource(R.string.library_import)) },
-          )
-          DropdownMenu(expanded = importMenu, onDismissRequest = { importMenu = false }) {
-            DropdownMenuItem(
-              text = { Text(stringResource(R.string.library_import_files)) },
-              leadingIcon = { Icon(Icons.Default.UploadFile, null) },
-              onClick = { importMenu = false; filePicker.launch(arrayOf("audio/*", "application/ogg")) },
-            )
-            DropdownMenuItem(
-              text = { Text(stringResource(R.string.library_import_folder)) },
-              leadingIcon = { Icon(Icons.Default.Folder, null) },
-              onClick = { importMenu = false; folderPicker.launch(null) },
-            )
-            DropdownMenuItem(
-              text = { Text(stringResource(R.string.library_import_url)) },
-              leadingIcon = { Icon(Icons.Default.Link, null) },
-              onClick = { importMenu = false; onOpenDiscover() },
-            )
-          }
-        }
-      }
-    },
   ) { padding ->
     LazyColumn(
       state = listState,
       modifier = Modifier.fillMaxSize(),
       contentPadding = PaddingValues(
-        top = padding.calculateTopPadding() + 8.dp,
-        bottom = padding.calculateBottomPadding() + 96.dp,
+        top = padding.calculateTopPadding() + 4.dp,
+        bottom = padding.calculateBottomPadding() + 184.dp,
       ),
     ) {
       item("header") {
@@ -212,21 +188,72 @@ fun LibraryScreen(
           title = stringResource(R.string.nav_library),
           subtitle = stringResource(R.string.library_subtitle),
           trailing = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-              FilledTonalIconButton(onClick = onOpenSearch, modifier = Modifier.size(46.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              LiquidGlassIconButton(onClick = onOpenSearch, size = 44.dp) {
                 Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search_title))
               }
-              FilledTonalIconButton(onClick = onOpenDownloads, modifier = Modifier.size(46.dp)) {
-                Icon(Icons.Default.CloudDownload, contentDescription = stringResource(R.string.downloads_title))
+              Box {
+                LiquidGlassIconButton(
+                  onClick = { importMenu = true },
+                  size = 44.dp,
+                  tint = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                  contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                  chromaticAberration = true,
+                ) {
+                  Icon(Icons.Default.Add, contentDescription = stringResource(R.string.library_import))
+                }
+                DropdownMenu(expanded = importMenu, onDismissRequest = { importMenu = false }) {
+                  DropdownMenuItem(
+                    text = { Text(stringResource(R.string.library_import_files)) },
+                    leadingIcon = { Icon(Icons.Default.UploadFile, null) },
+                    onClick = { importMenu = false; filePicker.launch(arrayOf("audio/*", "application/ogg")) },
+                  )
+                  DropdownMenuItem(
+                    text = { Text(stringResource(R.string.library_import_folder)) },
+                    leadingIcon = { Icon(Icons.Default.Folder, null) },
+                    onClick = { importMenu = false; folderPicker.launch(null) },
+                  )
+                  DropdownMenuItem(
+                    text = { Text(stringResource(R.string.library_import_url)) },
+                    leadingIcon = { Icon(Icons.Default.Link, null) },
+                    onClick = { importMenu = false; onOpenDiscover() },
+                  )
+                }
               }
             }
           },
         )
       }
 
+      if (resumeTrack != null) {
+        item("continue") {
+          ContinueListeningCard(
+            track = resumeTrack,
+            playing = playback.playing && playback.track?.id == resumeTrack.id,
+            onResume = {
+              if (playback.track?.id == resumeTrack.id) vm.toggle()
+              else vm.play(resumeTrack, visible.ifEmpty { listOf(resumeTrack) })
+            },
+          )
+        }
+      }
+
+      item("bento") {
+        QuickAccessBentoGrid(
+          favoritesCount = favorites.size,
+          playlistsCount = playlists.size,
+          downloadsCount = downloadedCount,
+          tracksCount = tracks.size,
+          onOpenFavorites = onOpenFavorites,
+          onOpenPlaylists = onOpenPlaylists,
+          onOpenDownloads = onOpenDownloads,
+          onOpenAllTracks = onOpenAllTracks,
+        )
+      }
+
       item("stats") {
         Row(
-          Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+          Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           StatChip(stringResource(R.string.library_tracks_count, tracks.size))
@@ -242,12 +269,16 @@ fun LibraryScreen(
             body = stringResource(R.string.empty_library_body),
             action = {
               Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ExtendedFloatingActionButton(
+                LiquidGlassPill(
                   onClick = { filePicker.launch(arrayOf("audio/*", "application/ogg")) },
-                  icon = { Icon(Icons.Default.Add, null) },
-                  text = { Text(stringResource(R.string.empty_library_cta)) },
-                )
-                FilledTonalIconButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.size(56.dp)) {
+                  selected = true,
+                  contentPaddingHorizontal = 20.dp,
+                  contentPaddingVertical = 12.dp,
+                ) {
+                  Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                  Text(stringResource(R.string.empty_library_cta), style = MaterialTheme.typography.labelLarge)
+                }
+                LiquidGlassIconButton(onClick = { folderPicker.launch(null) }, size = 48.dp) {
                   Icon(Icons.Default.Folder, contentDescription = stringResource(R.string.library_import_folder))
                 }
               }
@@ -286,12 +317,18 @@ fun LibraryScreen(
           Spacer(Modifier.height(14.dp))
           LibrarySegments(tab) { tab = it }
           Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             Box {
-              IconButton(onClick = { sortMenu = true }) {
-                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = stringResource(R.string.sort))
+              LiquidGlassPill(
+                onClick = { sortMenu = true },
+                contentPaddingHorizontal = 12.dp,
+                contentPaddingVertical = 7.dp,
+              ) {
+                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = stringResource(R.string.sort), modifier = Modifier.size(16.dp))
+                Text(sortLabel(settings.librarySort), style = MaterialTheme.typography.labelMedium)
               }
               DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                 TrackSort.entries.forEach { sort ->
@@ -303,8 +340,14 @@ fun LibraryScreen(
               }
             }
             Box {
-              IconButton(onClick = { filterMenu = true }) {
-                Icon(Icons.AutoMirrored.Filled.List, contentDescription = stringResource(R.string.filter_all))
+              LiquidGlassPill(
+                onClick = { filterMenu = true },
+                selected = settings.libraryFilter != LibraryFilter.ALL,
+                contentPaddingHorizontal = 12.dp,
+                contentPaddingVertical = 7.dp,
+              ) {
+                Icon(Icons.AutoMirrored.Filled.List, contentDescription = stringResource(R.string.filter_all), modifier = Modifier.size(16.dp))
+                Text(filterLabel(settings.libraryFilter), style = MaterialTheme.typography.labelMedium)
               }
               DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
                 LibraryFilter.entries.forEach { filter ->

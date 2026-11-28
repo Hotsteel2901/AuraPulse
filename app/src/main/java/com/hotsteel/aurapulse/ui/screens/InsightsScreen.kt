@@ -64,7 +64,7 @@ fun InsightsScreen(vm: AuraViewModel) {
 
   LaunchedEffect(insights.plays, playback.track?.id) { vm.refreshInsights() }
 
-  LazyColumn(contentPadding = PaddingValues(bottom = 120.dp), modifier = Modifier.fillMaxSize()) {
+  LazyColumn(contentPadding = PaddingValues(bottom = 184.dp), modifier = Modifier.fillMaxSize()) {
     item("header") {
       PageHeader(
         eyebrow = stringResource(R.string.nav_insights),

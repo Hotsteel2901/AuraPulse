@@ -12,8 +12,8 @@ android {
     applicationId = "com.hotsteel.aurapulse"
     minSdk = 24
     targetSdk = 36
-    versionCode = 300
-    versionName = "3.0.0"
+    versionCode = 400
+    versionName = "4.0.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -112,6 +112,7 @@ dependencies {
   implementation(libs.androidx.media3.session)
   implementation(libs.androidx.documentfile)
   implementation(libs.androidx.palette)
+  implementation(libs.kyant.backdrop)
   implementation(libs.coil.compose)
   implementation(libs.okhttp)
   implementation(libs.kotlinx.coroutines.android)

@@ -11,37 +11,33 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.luminance
@@ -53,6 +49,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hotsteel.aurapulse.R
 import com.hotsteel.aurapulse.ui.components.AuraBackdrop
 import com.hotsteel.aurapulse.ui.components.MiniPlayer
+import com.hotsteel.aurapulse.ui.glass.LiquidGlassConfig
+import com.hotsteel.aurapulse.ui.glass.LiquidGlassNavBar
+import com.hotsteel.aurapulse.ui.glass.LiquidTabItem
+import com.hotsteel.aurapulse.ui.glass.LocalLiquidGlass
+import com.hotsteel.aurapulse.ui.glass.isLiquidGlassHardwareReady
 import com.hotsteel.aurapulse.ui.screens.AboutScreen
 import com.hotsteel.aurapulse.ui.screens.AccountScreen
 import com.hotsteel.aurapulse.ui.screens.AlbumScreen
@@ -71,6 +72,8 @@ import com.hotsteel.aurapulse.ui.screens.PlaylistsScreen
 import com.hotsteel.aurapulse.ui.screens.SearchScreen
 import com.hotsteel.aurapulse.ui.screens.SettingsScreen
 import com.hotsteel.aurapulse.ui.theme.AuraTheme
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -126,32 +129,38 @@ fun AuraRoot(
     val playerVisible = remember { MutableTransitionState(false) }
     playerVisible.targetState = playerOpen
 
-    Box(
-      Modifier
-        .fillMaxSize()
-        .drawWithContent {
-          if (!(playerOpen && playerVisible.isIdle)) drawContent()
-        },
-    ) {
-      Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 8.dp)) },
-        bottomBar = {
-          AuraBottomBar(
-            vm = vm,
-            hasTrack = hasTrack,
-            current = current,
-            onOpenPlayer = { playerOpen = true },
-            onSelectTab = navigator::selectTab,
-          )
-        },
-      ) { padding ->
-        Box(Modifier.fillMaxSize()) {
+    val glassActive = !safeMode && settings.liquidGlass && isLiquidGlassHardwareReady()
+    val rootBackdrop = rememberLayerBackdrop()
+    val glassConfig = remember(glassActive, settings.glassIntensity, rootBackdrop) {
+      LiquidGlassConfig(
+        enabled = glassActive,
+        intensity = settings.glassIntensity,
+        backdrop = if (glassActive) rootBackdrop else null,
+      )
+    }
+
+    CompositionLocalProvider(LocalLiquidGlass provides glassConfig) {
+      Box(
+        Modifier
+          .fillMaxSize()
+          .background(MaterialTheme.colorScheme.background),
+      ) {
+        // Full-bleed background + scrollable route content captured by layerBackdrop
+        // so the floating Liquid Glass MiniPlayer and Navigation Bar refract what scrolls beneath them.
+        Box(
+          Modifier
+            .fillMaxSize()
+            .drawWithContent {
+              if (!(playerOpen && playerVisible.isIdle)) drawContent()
+            }
+            .then(if (glassActive) Modifier.layerBackdrop(rootBackdrop) else Modifier),
+        ) {
           AuraBackdrop(Modifier.fillMaxSize(), playing = isPlaying)
           AnimatedContent(
             targetState = current,
-            modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+            modifier = Modifier
+              .fillMaxSize()
+              .statusBarsPadding(),
             transitionSpec = {
               if (targetState.isRoot && initialState.isRoot) {
                 fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())
@@ -170,78 +179,73 @@ fun AuraRoot(
             )
           }
         }
-      }
-    }
 
-    AnimatedVisibility(
-      visibleState = playerVisible,
-      enter = slideInVertically(motion.defaultSpatialSpec()) { it } + fadeIn(motion.fastEffectsSpec()),
-      exit = slideOutVertically(motion.fastSpatialSpec()) { it } + fadeOut(motion.fastEffectsSpec()),
-    ) {
-      NowPlayingScreen(
-        vm = vm,
-        onDismiss = { playerOpen = false },
-        onOpenEqualizer = {
-          playerOpen = false
-          navigator.navigate(Route.Equalizer)
-        },
-        onOpenArtist = { name ->
-          playerOpen = false
-          navigator.navigate(Route.Artist(name))
-        },
-      )
-    }
+        // Floating Liquid Glass bottom chrome (Snackbar + MiniPlayer + Tab Bar).
+        Column(
+          modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .navigationBarsPadding(),
+        ) {
+          SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+          )
+          AnimatedVisibility(
+            visible = hasTrack,
+            enter = slideInVertically { it / 2 } + fadeIn(),
+            exit = slideOutVertically { it / 2 } + fadeOut(),
+          ) {
+            MiniPlayer(
+              vm = vm,
+              onOpen = { playerOpen = true },
+              modifier = Modifier.padding(bottom = if (current.isRoot) 2.dp else 8.dp),
+            )
+          }
+          if (current.isRoot) {
+            val tabItems = tabs.map { tab ->
+              LiquidTabItem(label = stringResource(tab.label), icon = tab.icon)
+            }
+            val selectedIndex = tabs.indexOfFirst { it.route == current }.coerceAtLeast(0)
+            LiquidGlassNavBar(
+              items = tabItems,
+              selectedIndex = selectedIndex,
+              onSelect = { index -> navigator.selectTab(tabs[index].route) },
+              hapticsEnabled = settings.haptics,
+            )
+          }
+        }
 
-    AnimatedVisibility(
-      visible = !onboarded,
-      enter = fadeIn(motion.defaultEffectsSpec()),
-      exit = fadeOut(motion.defaultEffectsSpec()),
-    ) {
-      OnboardingScreen(
-        onDone = {
-          vm.updateSettings { it.copy(onboardingDone = true) }
-          onboarded = true
-        },
-      )
-    }
-  }
-}
-
-@Composable
-private fun AuraBottomBar(
-  vm: AuraViewModel,
-  hasTrack: Boolean,
-  current: Route,
-  onOpenPlayer: () -> Unit,
-  onSelectTab: (Route) -> Unit,
-) {
-  Column {
-    if (hasTrack) {
-      MiniPlayer(
-        vm = vm,
-        onOpen = onOpenPlayer,
-        modifier = if (current.isRoot) Modifier else Modifier.navigationBarsPadding(),
-      )
-    }
-    if (current.isRoot) {
-      NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)) {
-        tabs.forEach { tab ->
-          NavigationBarItem(
-            selected = current == tab.route,
-            onClick = { onSelectTab(tab.route) },
-            icon = {
-              Icon(
-                tab.icon,
-                contentDescription = null,
-                modifier = Modifier.padding(vertical = 1.dp),
-              )
+        // Full-screen immersive Liquid Glass Now Playing sheet.
+        AnimatedVisibility(
+          visibleState = playerVisible,
+          enter = slideInVertically(motion.defaultSpatialSpec()) { it } + fadeIn(motion.fastEffectsSpec()),
+          exit = slideOutVertically(motion.fastSpatialSpec()) { it } + fadeOut(motion.fastEffectsSpec()),
+        ) {
+          NowPlayingScreen(
+            vm = vm,
+            onDismiss = { playerOpen = false },
+            onOpenEqualizer = {
+              playerOpen = false
+              navigator.navigate(Route.Equalizer)
             },
-            label = { Text(stringResource(tab.label), maxLines = 1) },
-            colors = NavigationBarItemDefaults.colors(
-              indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-              selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-              selectedTextColor = MaterialTheme.colorScheme.onSurface,
-            ),
+            onOpenArtist = { name ->
+              playerOpen = false
+              navigator.navigate(Route.Artist(name))
+            },
+          )
+        }
+
+        AnimatedVisibility(
+          visible = !onboarded,
+          enter = fadeIn(motion.defaultEffectsSpec()),
+          exit = fadeOut(motion.defaultEffectsSpec()),
+        ) {
+          OnboardingScreen(
+            onDone = {
+              vm.updateSettings { it.copy(onboardingDone = true) }
+              onboarded = true
+            },
           )
         }
       }

@@ -17,12 +17,15 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
@@ -31,7 +34,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hotsteel.aurapulse.R
@@ -46,19 +52,185 @@ import com.hotsteel.aurapulse.domain.catalog.LibraryCatalog
 import com.hotsteel.aurapulse.domain.catalog.SmartMixType
 import com.hotsteel.aurapulse.ui.components.Artwork
 import com.hotsteel.aurapulse.ui.components.MixCard
+import com.hotsteel.aurapulse.ui.components.PlayingBars
 import com.hotsteel.aurapulse.ui.components.PlaylistCard
 import com.hotsteel.aurapulse.ui.components.SectionHeader
+import com.hotsteel.aurapulse.ui.components.artworkColors
+import com.hotsteel.aurapulse.ui.glass.LiquidGlassCard
+import com.hotsteel.aurapulse.ui.glass.LiquidGlassPill
 import com.hotsteel.aurapulse.ui.theme.hueGradient
 import kotlin.math.absoluteValue
 
 internal enum class LibraryTab { Albums, Artists, Tracks }
 
+/** Hero Liquid Glass card to jump right back into the last played or active track. */
+@Composable
+internal fun ContinueListeningCard(
+  track: TrackEntity,
+  playing: Boolean,
+  onResume: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val accent = track.artworkColors().first()
+  LiquidGlassCard(
+    modifier = modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+    cornerRadius = 28.dp,
+    tint = accent.copy(alpha = 0.22f),
+    padding = 14.dp,
+    onClick = onResume,
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      Artwork(track = track, size = 64.dp, corner = 18.dp)
+      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(
+          stringResource(R.string.library_continue_listening).uppercase(),
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.primary,
+          fontWeight = FontWeight.Bold,
+        )
+        Text(
+          track.title.ifBlank { stringResource(R.string.untitled_track) },
+          style = MaterialTheme.typography.titleMedium,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          track.artist.ifBlank { stringResource(R.string.unknown_artist) },
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+      if (playing) {
+        PlayingBars()
+      } else {
+        Box(
+          Modifier
+            .size(42.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            Icons.Default.PlayArrow,
+            contentDescription = stringResource(R.string.library_resume_playback),
+            tint = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.size(24.dp),
+          )
+        }
+      }
+    }
+  }
+}
+
+/** 2×2 Liquid Glass Bento Quick-Access grid for instant navigation to core collections. */
+@Composable
+internal fun QuickAccessBentoGrid(
+  favoritesCount: Int,
+  playlistsCount: Int,
+  downloadsCount: Int,
+  tracksCount: Int,
+  onOpenFavorites: () -> Unit,
+  onOpenPlaylists: () -> Unit,
+  onOpenDownloads: () -> Unit,
+  onOpenAllTracks: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Column(
+    modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      BentoTile(
+        title = stringResource(R.string.quick_access_favorites),
+        count = "$favoritesCount",
+        icon = Icons.Default.Favorite,
+        tint = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f),
+        onClick = onOpenFavorites,
+        modifier = Modifier.weight(1f),
+      )
+      BentoTile(
+        title = stringResource(R.string.quick_access_playlists),
+        count = "$playlistsCount",
+        icon = Icons.AutoMirrored.Filled.QueueMusic,
+        tint = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.36f),
+        onClick = onOpenPlaylists,
+        modifier = Modifier.weight(1f),
+      )
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      BentoTile(
+        title = stringResource(R.string.quick_access_downloads),
+        count = "$downloadsCount",
+        icon = Icons.Default.CloudDownload,
+        tint = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.36f),
+        onClick = onOpenDownloads,
+        modifier = Modifier.weight(1f),
+      )
+      BentoTile(
+        title = stringResource(R.string.quick_access_all_tracks),
+        count = "$tracksCount",
+        icon = Icons.Default.LibraryMusic,
+        tint = Color.Unspecified,
+        onClick = onOpenAllTracks,
+        modifier = Modifier.weight(1f),
+      )
+    }
+  }
+}
+
+@Composable
+private fun BentoTile(
+  title: String,
+  count: String,
+  icon: ImageVector,
+  tint: Color,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  LiquidGlassCard(
+    modifier = modifier,
+    cornerRadius = 22.dp,
+    tint = tint,
+    padding = 14.dp,
+    onClick = onClick,
+  ) {
+    Row(
+      Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Box(
+        Modifier
+          .size(36.dp)
+          .clip(CircleShape)
+          .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+      }
+      Column(Modifier.weight(1f)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(count, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    }
+  }
+}
+
 @Composable
 internal fun StatChip(text: String) {
-  Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = CircleShape) {
+  LiquidGlassPill(
+    onClick = {},
+    contentPaddingHorizontal = 12.dp,
+    contentPaddingVertical = 6.dp,
+  ) {
     Text(
       text,
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
       style = MaterialTheme.typography.labelMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -71,7 +243,7 @@ internal fun LibrarySegments(selected: LibraryTab, onSelect: (LibraryTab) -> Uni
   val options = listOf(LibraryTab.Albums, LibraryTab.Artists, LibraryTab.Tracks)
   Row(
     Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-    horizontalArrangement = Arrangement.spacedBy(4.dp),
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     options.forEach { option ->
       ToggleButton(
@@ -184,8 +356,8 @@ internal fun RecentTracksSection(
     horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     items(recent, key = { it.id }) { track ->
-      Column(Modifier.width(132.dp).clickable { onPlay(track, recent) }) {
-        Artwork(track, 132.dp, corner = 20.dp)
+      Column(Modifier.width(134.dp).clickable { onPlay(track, recent) }) {
+        Artwork(track, 134.dp, corner = 22.dp)
         Spacer(Modifier.height(8.dp))
         Text(
           track.title.ifBlank { stringResource(R.string.untitled_track) },
@@ -217,7 +389,7 @@ internal fun AlbumGridRow(row: List<AlbumGroup>, onOpenAlbum: (String) -> Unit) 
           Artwork(album.tracks.firstOrNull(), 158.dp, Modifier.fillMaxWidth().height(158.dp), corner = 22.dp, fillWidth = true)
           Box(
             Modifier.fillMaxWidth().height(158.dp).clip(MaterialTheme.shapes.large)
-              .background(hueGradient((album.key.hashCode().absoluteValue % 360).toFloat()).first().copy(alpha = 0.18f)),
+              .background(hueGradient((album.key.hashCode().absoluteValue % 360).toFloat()).first().copy(alpha = 0.16f)),
           )
         }
         Spacer(Modifier.height(8.dp))
