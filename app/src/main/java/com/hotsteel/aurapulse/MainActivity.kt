@@ -21,10 +21,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.core.content.IntentCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.hotsteel.aurapulse.core.CrashLog
 import com.hotsteel.aurapulse.core.MainThreadWatchdog
 import com.hotsteel.aurapulse.data.SettingsStore
@@ -42,9 +43,9 @@ sealed interface DeepLinkTarget {
 /**
  * Turns a VIEW/SEND payload into one action without touching the UI.
  *
- * Kept separate so the hostile-input cases can be unit tested: an opaque
+ * Kept separate so hostile-input cases can be unit tested: an opaque
  * `aurapulse:foo` URI is not hierarchical and `Uri.getQueryParameter` throws
- * `UnsupportedOperationException` on it, which used to crash onCreate.
+ * `UnsupportedOperationException` on it.
  */
 fun resolveDeepLink(action: String?, data: Uri?, stream: Uri?): DeepLinkTarget {
   val uri = when (action) {
@@ -72,9 +73,6 @@ fun resolveDeepLink(action: String?, data: Uri?, stream: Uri?): DeepLinkTarget {
 }
 
 class MainActivity : ComponentActivity() {
-  // Explicit factory: AndroidViewModelFactory looks for a single-argument
-  // (Application) constructor by reflection, which Kotlin default parameters do
-  // not emit. Naming the constructor here keeps the lookup deterministic.
   private val viewModel: AuraViewModel by viewModels {
     viewModelFactory { initializer { AuraViewModel(application) } }
   }
@@ -102,9 +100,6 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
 
-    // A crash that happened before the first frame is kept on disk. Showing it
-    // with plain platform views means the report stays readable even when the
-    // Compose theme is what broke.
     val crash = CrashLog.last(this) ?: MainThreadWatchdog.last(this)
     if (crash != null) {
       showingCrashReport = true
@@ -134,7 +129,6 @@ class MainActivity : ComponentActivity() {
     handleIntent(intent)
   }
 
-  /** Keeps status/navigation bar icons readable for the resolved light or dark surface. */
   private fun applySystemBarIcons(dark: Boolean) {
     WindowCompat.getInsetsController(window, window.decorView).apply {
       isAppearanceLightStatusBars = !dark
@@ -143,21 +137,14 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun applyLanguage(tag: String) {
-    // Update the process-wide store, not a throwaway instance. The ViewModel's
-    // copy is retained across recreate(), and a stale copy wrote the old
-    // language back the next time any other setting changed.
     AuraApp.container.settings.setLanguage(tag)
     recreate()
   }
 
-  /** Share targets, VIEW intents and aurapulse:// deep links all land here. */
   private fun handleIntent(intent: Intent?) {
     intent ?: return
-    when (val target = resolveDeepLink(
-      intent.action,
-      intent.data,
-      intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri,
-    )) {
+    val stream = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+    when (val target = resolveDeepLink(intent.action, intent.data, stream)) {
       is DeepLinkTarget.Import -> viewModel.importUris(listOf(target.uri))
       is DeepLinkTarget.Stream -> viewModel.addDirectUrl(target.name, target.url)
       DeepLinkTarget.Ignore -> Unit

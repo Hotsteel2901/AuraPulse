@@ -38,12 +38,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.luminance
@@ -95,18 +93,16 @@ fun AuraRoot(
   safeMode: Boolean = false,
 ) {
   val settings by vm.settings.collectAsStateWithLifecycle()
-  // Only the two facts the shell needs. Collecting the whole PlaybackUi made the
-  // entire theme, scaffold and navigation bar recompose every 400 ms while audio
-  // played, which starved the main thread.
   val hasTrack by remember(vm) {
     vm.playback.map { it.track != null }.distinctUntilChanged()
   }.collectAsStateWithLifecycle(initialValue = false)
   val isPlaying by remember(vm) {
     vm.playback.map { it.playing }.distinctUntilChanged()
   }.collectAsStateWithLifecycle(initialValue = false)
+
   val resources = LocalContext.current.resources
   val snackbar = remember { SnackbarHostState() }
-  val stack = remember { mutableStateListOf(initialRoute) }
+  val navigator = rememberNavigator(initialRoute)
   var playerOpen by rememberSaveable { mutableStateOf(false) }
   var onboarded by rememberSaveable { mutableStateOf(settings.onboardingDone || safeMode) }
 
@@ -121,22 +117,12 @@ fun AuraRoot(
     LaunchedEffect(Unit) {
       vm.openPlayerRequests.collect { playerOpen = true }
     }
-    // Every detail screen passes this as its back action. A quick double tap
-    // used to pop twice; the second pop removed the root entry and the next
-    // composition read from an empty stack.
-    fun popRoute() {
-      if (stack.size > 1) stack.removeAt(stack.lastIndex)
-    }
 
     BackHandler(enabled = playerOpen) { playerOpen = false }
-    BackHandler(enabled = !playerOpen && stack.size > 1) { popRoute() }
+    BackHandler(enabled = !playerOpen && navigator.canPop) { navigator.pop() }
 
-    val current = stack.last()
+    val current = navigator.current
     val motion = MaterialTheme.motionScheme
-    // Tracks the player's enter and exit so the tab underneath can stop drawing
-    // once the sheet is fully open. Without this the whole library screen was
-    // drawn into the same surface behind an opaque player, doubling the per-frame
-    // fill cost for as long as the player stayed open.
     val playerVisible = remember { MutableTransitionState(false) }
     playerVisible.targetState = playerOpen
 
@@ -147,144 +133,44 @@ fun AuraRoot(
           if (!(playerOpen && playerVisible.isIdle)) drawContent()
         },
     ) {
-
-    Scaffold(
-      // The scaffold must paint the theme's own surface, not stay transparent.
-      // The window background (and the splash) is the dark brand colour, so in
-      // light mode a transparent scaffold left the light colour scheme drawing
-      // dark onBackground text over that dark window: page titles and track
-      // rows became invisible. Painting the background here also puts the same
-      // colour behind the status bar, so the icon appearance chosen from the
-      // scheme's luminance matches what is actually on screen.
-      containerColor = MaterialTheme.colorScheme.background,
-      // safeDrawing, not navigationBars: the app draws edge to edge, so the
-      // content also has to stay clear of the status bar and any cutout.
-      // Without the top inset the first row of every tab sat under the clock
-      // and could not be tapped.
-      contentWindowInsets = WindowInsets.safeDrawing,
-      snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 8.dp)) },
-      bottomBar = {
-        Column {
-          if (hasTrack) {
-            MiniPlayer(
-              vm,
-              onOpen = { playerOpen = true },
-              // The navigation bar supplies its own bottom inset; without it the
-              // mini player has to add one or it sits under the gesture bar.
-              modifier = if (current.isRoot) Modifier else Modifier.navigationBarsPadding(),
-            )
-          }
-          if (current.isRoot) {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)) {
-              tabs.forEach { tab ->
-                val selected = current == tab.route
-                NavigationBarItem(
-                  selected = selected,
-                  onClick = {
-                    if (stack.size == 1) stack[0] = tab.route
-                    else { stack.clear(); stack.add(tab.route) }
-                  },
-                  icon = {
-                    Icon(
-                      tab.icon,
-                      contentDescription = null,
-                      modifier = Modifier.padding(vertical = 1.dp),
-                    )
-                  },
-                  label = { Text(stringResource(tab.label), maxLines = 1) },
-                  colors = NavigationBarItemDefaults.colors(
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                  ),
-                )
+      Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 8.dp)) },
+        bottomBar = {
+          AuraBottomBar(
+            vm = vm,
+            hasTrack = hasTrack,
+            current = current,
+            onOpenPlayer = { playerOpen = true },
+            onSelectTab = navigator::selectTab,
+          )
+        },
+      ) { padding ->
+        Box(Modifier.fillMaxSize()) {
+          AuraBackdrop(Modifier.fillMaxSize(), playing = isPlaying)
+          AnimatedContent(
+            targetState = current,
+            modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+            transitionSpec = {
+              if (targetState.isRoot && initialState.isRoot) {
+                fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())
+              } else {
+                (slideInHorizontally(motion.defaultSpatialSpec()) { it / 10 } + fadeIn(motion.fastEffectsSpec())) togetherWith
+                  (slideOutHorizontally(motion.fastSpatialSpec()) { -it / 16 } + fadeOut(motion.fastEffectsSpec()))
               }
-            }
-          }
-        }
-      },
-    ) { padding ->
-      Box(Modifier.fillMaxSize()) {
-        AuraBackdrop(Modifier.fillMaxSize(), playing = isPlaying)
-        AnimatedContent(
-          targetState = current,
-          // The inset is applied once, here, and then marked as consumed so the
-          // screens' own Scaffolds and paddings do not add a second status-bar
-          // gap. It also keeps the list viewport below the clock instead of
-          // letting rows scroll under it.
-          modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
-          transitionSpec = {
-            if (targetState.isRoot && initialState.isRoot) {
-              fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())
-            } else {
-              (slideInHorizontally(motion.defaultSpatialSpec()) { it / 10 } + fadeIn(motion.fastEffectsSpec())) togetherWith
-                (slideOutHorizontally(motion.fastSpatialSpec()) { -it / 16 } + fadeOut(motion.fastEffectsSpec()))
-            }
-          },
-          label = "route",
-        ) { route ->
-          when (route) {
-            Route.Library -> LibraryScreen(
-              vm,
-              onOpenSearch = { stack.add(Route.Search) },
-              onOpenAllTracks = { stack.add(Route.AllTracks) },
-              onOpenFavorites = { stack.add(Route.Favorites) },
-              onOpenPlaylists = { stack.add(Route.Playlists) },
-              onOpenPlaylist = { stack.add(Route.Playlist(it)) },
-              onOpenAlbum = { stack.add(Route.Album(it)) },
-              onOpenArtist = { stack.add(Route.Artist(it)) },
-              onOpenDownloads = { stack.add(Route.Downloads) },
-              onOpenDiscover = {
-                if (stack.size == 1) stack[0] = Route.Discover
-                else { stack.clear(); stack.add(Route.Discover) }
-              },
-            )
-            Route.Discover -> DiscoverScreen(vm, onOpenDownloads = { stack.add(Route.Downloads) })
-            Route.Insights -> InsightsScreen(vm)
-            Route.Settings -> SettingsScreen(
-              vm,
-              onOpenAccount = { stack.add(Route.Account) },
-              onOpenEqualizer = { stack.add(Route.Equalizer) },
-              onOpenAbout = { stack.add(Route.About) },
+            },
+            label = "route",
+          ) { route ->
+            AuraRouteHost(
+              route = route,
+              vm = vm,
+              navigator = navigator,
               onChangeLanguage = onChangeLanguage,
             )
-            Route.Search -> SearchScreen(
-              vm,
-              onBack = { popRoute() },
-              onOpenAlbum = { stack.add(Route.Album(it)) },
-              onOpenArtist = { stack.add(Route.Artist(it)) },
-            )
-            Route.AllTracks -> AllTracksScreen(vm, onBack = { popRoute() })
-            Route.Favorites -> FavoritesScreen(vm, onBack = { popRoute() })
-            Route.Playlists -> PlaylistsScreen(
-              vm,
-              onBack = { popRoute() },
-              onOpen = { stack.add(Route.Playlist(it)) },
-            )
-            is Route.Playlist -> PlaylistDetailScreen(
-              vm, route.id,
-              onBack = { popRoute() },
-              onOpenAlbum = { stack.add(Route.Album(it)) },
-              onOpenArtist = { stack.add(Route.Artist(it)) },
-            )
-            is Route.Album -> AlbumScreen(
-              vm, route.key,
-              onBack = { popRoute() },
-              onOpenArtist = { stack.add(Route.Artist(it)) },
-            )
-            is Route.Artist -> ArtistScreen(
-              vm, route.name,
-              onBack = { popRoute() },
-              onOpenAlbum = { stack.add(Route.Album(it)) },
-            )
-            Route.Equalizer -> EqualizerScreen(vm) { popRoute() }
-            Route.Account -> AccountScreen(vm) { popRoute() }
-            Route.Downloads -> DownloadsScreen(vm) { popRoute() }
-            Route.About -> AboutScreen { popRoute() }
           }
         }
       }
-    }
     }
 
     AnimatedVisibility(
@@ -293,15 +179,15 @@ fun AuraRoot(
       exit = slideOutVertically(motion.fastSpatialSpec()) { it } + fadeOut(motion.fastEffectsSpec()),
     ) {
       NowPlayingScreen(
-        vm,
+        vm = vm,
         onDismiss = { playerOpen = false },
         onOpenEqualizer = {
           playerOpen = false
-          if (stack.size == 1) stack.add(Route.Equalizer) else stack.add(Route.Equalizer)
+          navigator.navigate(Route.Equalizer)
         },
         onOpenArtist = { name ->
           playerOpen = false
-          stack.add(Route.Artist(name))
+          navigator.navigate(Route.Artist(name))
         },
       )
     }
@@ -318,5 +204,115 @@ fun AuraRoot(
         },
       )
     }
+  }
+}
+
+@Composable
+private fun AuraBottomBar(
+  vm: AuraViewModel,
+  hasTrack: Boolean,
+  current: Route,
+  onOpenPlayer: () -> Unit,
+  onSelectTab: (Route) -> Unit,
+) {
+  Column {
+    if (hasTrack) {
+      MiniPlayer(
+        vm = vm,
+        onOpen = onOpenPlayer,
+        modifier = if (current.isRoot) Modifier else Modifier.navigationBarsPadding(),
+      )
+    }
+    if (current.isRoot) {
+      NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)) {
+        tabs.forEach { tab ->
+          NavigationBarItem(
+            selected = current == tab.route,
+            onClick = { onSelectTab(tab.route) },
+            icon = {
+              Icon(
+                tab.icon,
+                contentDescription = null,
+                modifier = Modifier.padding(vertical = 1.dp),
+              )
+            },
+            label = { Text(stringResource(tab.label), maxLines = 1) },
+            colors = NavigationBarItemDefaults.colors(
+              indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+              selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+              selectedTextColor = MaterialTheme.colorScheme.onSurface,
+            ),
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun AuraRouteHost(
+  route: Route,
+  vm: AuraViewModel,
+  navigator: Navigator,
+  onChangeLanguage: (String) -> Unit,
+) {
+  when (route) {
+    Route.Library -> LibraryScreen(
+      vm = vm,
+      onOpenSearch = { navigator.navigate(Route.Search) },
+      onOpenAllTracks = { navigator.navigate(Route.AllTracks) },
+      onOpenFavorites = { navigator.navigate(Route.Favorites) },
+      onOpenPlaylists = { navigator.navigate(Route.Playlists) },
+      onOpenPlaylist = { navigator.navigate(Route.Playlist(it)) },
+      onOpenAlbum = { navigator.navigate(Route.Album(it)) },
+      onOpenArtist = { navigator.navigate(Route.Artist(it)) },
+      onOpenDownloads = { navigator.navigate(Route.Downloads) },
+      onOpenDiscover = { navigator.selectTab(Route.Discover) },
+    )
+    Route.Discover -> DiscoverScreen(vm, onOpenDownloads = { navigator.navigate(Route.Downloads) })
+    Route.Insights -> InsightsScreen(vm)
+    Route.Settings -> SettingsScreen(
+      vm = vm,
+      onOpenAccount = { navigator.navigate(Route.Account) },
+      onOpenEqualizer = { navigator.navigate(Route.Equalizer) },
+      onOpenAbout = { navigator.navigate(Route.About) },
+      onChangeLanguage = onChangeLanguage,
+    )
+    Route.Search -> SearchScreen(
+      vm = vm,
+      onBack = { navigator.pop() },
+      onOpenAlbum = { navigator.navigate(Route.Album(it)) },
+      onOpenArtist = { navigator.navigate(Route.Artist(it)) },
+    )
+    Route.AllTracks -> AllTracksScreen(vm, onBack = { navigator.pop() })
+    Route.Favorites -> FavoritesScreen(vm, onBack = { navigator.pop() })
+    Route.Playlists -> PlaylistsScreen(
+      vm = vm,
+      onBack = { navigator.pop() },
+      onOpen = { navigator.navigate(Route.Playlist(it)) },
+    )
+    is Route.Playlist -> PlaylistDetailScreen(
+      vm = vm,
+      playlistId = route.id,
+      onBack = { navigator.pop() },
+      onOpenAlbum = { navigator.navigate(Route.Album(it)) },
+      onOpenArtist = { navigator.navigate(Route.Artist(it)) },
+    )
+    is Route.Album -> AlbumScreen(
+      vm = vm,
+      key = route.key,
+      onBack = { navigator.pop() },
+      onOpenArtist = { navigator.navigate(Route.Artist(it)) },
+    )
+    is Route.Artist -> ArtistScreen(
+      vm = vm,
+      name = route.name,
+      onBack = { navigator.pop() },
+      onOpenAlbum = { navigator.navigate(Route.Album(it)) },
+    )
+    Route.Equalizer -> EqualizerScreen(vm) { navigator.pop() }
+    Route.Account -> AccountScreen(vm) { navigator.pop() }
+    Route.Downloads -> DownloadsScreen(vm) { navigator.pop() }
+    Route.About -> AboutScreen { navigator.pop() }
   }
 }

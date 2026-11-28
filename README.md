@@ -74,22 +74,29 @@ python3 tools/check_locales.py        # 校验各语言资源键与格式参数�
 
 `debug.keystore` 已随仓库提供（别名 `androiddebugkey`，密码 `android`），仅用于本地调试。release 构建需要自行提供 `KEYSTORE_PATH` / `STORE_PASSWORD` / `KEY_PASSWORD`。
 
-当前状态：`:app:assembleDebug`、`:app:testDebugUnitTest`（63 个用例）与 `:app:lintDebug` 在本机通过。仓库**没有**在真实设备或模拟器上跑过自动化播放测试，涉及音频输出的行为请以真机为准。
+当前状态：`:app:assembleDebug`、`:app:testDebugUnitTest`（73 个用例）与 `:app:lintDebug` 在本机通过。仓库**没有**在真实设备或模拟器上跑过自动化播放测试，涉及音频输出的行为请以真机为准。
 
 ### 代码结构
 
 ```
 app/src/main/java/com/hotsteel/aurapulse/
-├── core/           格式化与 Keystore 加密存储
+├── core/           格式化、异常清洗、崩溃/主线程监控、安全触感与 Keystore 加密存储
+├── domain/         纯领域层（无 Android 依赖）：资料库分组/排序/混音、加权搜索、收听统计、队列操作
 ├── data/
 │   ├── library/    Room 实体、资料库仓库、歌词解析、下载、歌单导入
-│   ├── discovery/  iTunes / Radio Browser / 自定义 JSON 源
+│   ├── discovery/  iTunes / Radio Browser / 自定义 JSON 源与独立偏好存储
 │   ├── github/     REST 客户端、令牌会话、Gist 备份
 │   └── SettingsStore.kt
-├── playback/       MediaSessionService、音效、变速、睡眠定时
-├── ui/             手写路由、ViewModel、组件、12 个屏幕
-├── widget/         桌面小部件与媒体键转发
-└── ui/theme/       动态配色、排版、形状与动效方案
+├── playback/       MediaSessionService、PlaybackController、音效、变速、睡眠定时
+├── ui/
+│   ├── coordinator/  按域拆分的 5 个状态协调器（资料库/发现/下载/歌词/同步）
+│   ├── components/   模块化 UI 组件（封面/视觉动效/卡片/曲目行/操作表/迷你播放器）
+│   ├── screens/      模块化页面（含 player/ 与 library/ 子模块）
+│   ├── theme/        动态配色、排版、形状与动效方案
+│   ├── Navigation.kt 可单测路由栈控制器 Navigator
+│   ├── UiModels.kt   统一 UI 状态模型
+│   └── AuraViewModel.kt 精简协调门面
+└── widget/         桌面小部件与媒体键转发
 ```
 
 ### 许可证
@@ -153,7 +160,7 @@ python3 tools/check_locales.py
 
 A debug keystore is included for local builds. Release builds need `KEYSTORE_PATH`, `STORE_PASSWORD` and `KEY_PASSWORD`.
 
-Status: `:app:assembleDebug`, `:app:testDebugUnitTest` (63 cases) and `:app:lintDebug` pass locally. There is **no** automated on-device playback test in this repository; anything involving audio output should be verified on a real device.
+Status: `:app:assembleDebug`, `:app:testDebugUnitTest` (73 cases) and `:app:lintDebug` pass locally. There is **no** automated on-device playback test in this repository; anything involving audio output should be verified on a real device.
 
 ### Licence
 

@@ -9,6 +9,7 @@ import com.hotsteel.aurapulse.core.MainThreadWatchdog
 import com.hotsteel.aurapulse.core.RenderGuard
 import com.hotsteel.aurapulse.data.SettingsStore
 import com.hotsteel.aurapulse.data.discovery.DiscoveryClient
+import com.hotsteel.aurapulse.data.discovery.DiscoveryPreferences
 import com.hotsteel.aurapulse.data.github.GistSync
 import com.hotsteel.aurapulse.data.github.GitHubAccount
 import com.hotsteel.aurapulse.data.library.AuraDatabase
@@ -26,6 +27,7 @@ class AppContainer(application: Application) {
   val listening = ListeningStore(application)
   val downloads = DownloadManager(application)
   val discovery = DiscoveryClient()
+  val discoveryPrefs = DiscoveryPreferences(application)
   val importer = PlaylistImporter()
   val account = GitHubAccount(application)
   val gistSync = GistSync(

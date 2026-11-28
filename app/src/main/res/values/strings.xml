@@ -421,4 +421,12 @@
     <string name="crash_copied">Report copied</string>
     <string name="crash_safe_mode">Start in safe mode</string>
     <string name="crash_normal_start">Clear and start normally</string>
+
+    <string name="untitled_track">Untitled</string>
+    <string name="track_missing_badge">Missing</string>
+    <string name="open_link">Open link</string>
+    <string name="remove_from_library">Remove from library</string>
+    <string name="remove_track_title">Remove track?</string>
+    <string name="remove_track_body">It is removed from AuraPulse. The original file is never deleted.</string>
+    <string name="singles_album">Singles</string>
 </resources>

@@ -20,7 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -139,7 +139,7 @@ fun AccountScreen(vm: AuraViewModel, onBack: () -> Unit) {
                   context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(user.htmlUrl)))
                 }
               }) {
-                Icon(Icons.Default.OpenInNew, null, Modifier.size(16.dp))
+                Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(16.dp))
                 Text(stringResource(R.string.account_open_profile), Modifier.padding(start = 6.dp))
               }
               TextButton(onClick = vm::signOut) {

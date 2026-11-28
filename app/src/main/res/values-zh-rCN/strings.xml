@@ -403,4 +403,12 @@
     <string name="crash_copied">已复制</string>
     <string name="crash_safe_mode">以安全模式启动</string>
     <string name="crash_normal_start">清除并正常启动</string>
+
+    <string name="untitled_track">未命名曲目</string>
+    <string name="track_missing_badge">文件丢失</string>
+    <string name="open_link">打开链接</string>
+    <string name="remove_from_library">从资料库移除</string>
+    <string name="remove_track_title">移除此曲目？</string>
+    <string name="remove_track_body">仅从 AuraPulse 移除，不会删除你的原始文件。</string>
+    <string name="singles_album">单曲</string>
 </resources>

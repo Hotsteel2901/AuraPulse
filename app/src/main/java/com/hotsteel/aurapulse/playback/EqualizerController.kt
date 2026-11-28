@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package com.hotsteel.aurapulse.playback
 
 import android.content.Context
