@@ -47,8 +47,12 @@ import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 
 /**
- * Process-wide Liquid Glass environment provided at the root shell and
- * overridden inside full-screen overlays such as [NowPlayingScreen].
+ * Liquid Glass environment provided to sibling layers painted ABOVE a
+ * [com.kyant.backdrop.backdrops.LayerBackdrop].
+ *
+ * IMPORTANT: Never pass a [backdrop] to descendants of the node that owns its
+ * `Modifier.layerBackdrop(backdrop)`, as drawing a GraphicsLayer while it is
+ * actively recording causes a RenderNode recursion crash on Android.
  */
 @Immutable
 data class LiquidGlassConfig(
@@ -117,14 +121,20 @@ fun Modifier.liquidGlassSurface(
         backdrop = backdrop,
         shape = { shape },
         effects = {
-          vibrancy()
-          blur((blurRadius * k).toPx())
-          lens(
-            refractionHeight = (refractionHeight * k).toPx(),
-            refractionAmount = (refractionAmount * k).toPx(),
-            depthEffect = depthEffect,
-            chromaticAberration = chromaticAberration,
-          )
+          val minDim = size.minDimension
+          if (minDim > 2f) {
+            vibrancy()
+            blur((blurRadius * k).toPx())
+            val maxLens = (minDim * 0.42f).coerceAtLeast(1f)
+            val safeHeight = (refractionHeight * k).toPx().coerceAtMost(maxLens)
+            val safeAmount = (refractionAmount * k).toPx().coerceAtMost(maxLens * 1.4f)
+            lens(
+              refractionHeight = safeHeight,
+              refractionAmount = safeAmount,
+              depthEffect = depthEffect,
+              chromaticAberration = chromaticAberration,
+            )
+          }
         },
         highlight = {
           Highlight.Default.copy(alpha = if (isDark) 0.52f else 0.78f)

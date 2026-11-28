@@ -130,32 +130,53 @@ fun AuraRoot(
     playerVisible.targetState = playerOpen
 
     val glassActive = !safeMode && settings.liquidGlass && isLiquidGlassHardwareReady()
-    val rootBackdrop = rememberLayerBackdrop()
-    val glassConfig = remember(glassActive, settings.glassIntensity, rootBackdrop) {
+    // Two strictly acyclic backdrop layers:
+    // 1. ambientBackdrop captures ONLY the leaf AuraBackdrop glow layer; screens
+    //    painted as its siblings refract it without ever referencing their own layer.
+    // 2. chromeBackdrop captures the full background + scrolling screens; ONLY the
+    //    floating bottom chrome (MiniPlayer + LiquidGlassNavBar) painted as its
+    //    sibling above it refracts chromeBackdrop.
+    val ambientBackdrop = rememberLayerBackdrop()
+    val chromeBackdrop = rememberLayerBackdrop()
+
+    val screenGlassConfig = remember(glassActive, settings.glassIntensity, ambientBackdrop) {
       LiquidGlassConfig(
         enabled = glassActive,
         intensity = settings.glassIntensity,
-        backdrop = if (glassActive) rootBackdrop else null,
+        backdrop = if (glassActive) ambientBackdrop else null,
+      )
+    }
+    val chromeGlassConfig = remember(glassActive, settings.glassIntensity, chromeBackdrop) {
+      LiquidGlassConfig(
+        enabled = glassActive,
+        intensity = settings.glassIntensity,
+        backdrop = if (glassActive) chromeBackdrop else null,
       )
     }
 
-    CompositionLocalProvider(LocalLiquidGlass provides glassConfig) {
+    Box(
+      Modifier
+        .fillMaxSize()
+        .background(MaterialTheme.colorScheme.background),
+    ) {
+      // Layer 1 + 2: Ambient glow + full-bleed scrollable route content, captured by chromeBackdrop.
       Box(
         Modifier
           .fillMaxSize()
-          .background(MaterialTheme.colorScheme.background),
+          .drawWithContent {
+            if (!(playerOpen && playerVisible.isIdle)) drawContent()
+          }
+          .then(if (glassActive) Modifier.layerBackdrop(chromeBackdrop) else Modifier),
       ) {
-        // Full-bleed background + scrollable route content captured by layerBackdrop
-        // so the floating Liquid Glass MiniPlayer and Navigation Bar refract what scrolls beneath them.
-        Box(
-          Modifier
+        // Pure leaf ambient background captured by ambientBackdrop.
+        AuraBackdrop(
+          modifier = Modifier
             .fillMaxSize()
-            .drawWithContent {
-              if (!(playerOpen && playerVisible.isIdle)) drawContent()
-            }
-            .then(if (glassActive) Modifier.layerBackdrop(rootBackdrop) else Modifier),
-        ) {
-          AuraBackdrop(Modifier.fillMaxSize(), playing = isPlaying)
+            .then(if (glassActive) Modifier.layerBackdrop(ambientBackdrop) else Modifier),
+          playing = isPlaying,
+        )
+        // Screens are siblings of AuraBackdrop, so they safely refract ambientBackdrop.
+        CompositionLocalProvider(LocalLiquidGlass provides screenGlassConfig) {
           AnimatedContent(
             targetState = current,
             modifier = Modifier
@@ -179,8 +200,11 @@ fun AuraRoot(
             )
           }
         }
+      }
 
-        // Floating Liquid Glass bottom chrome (Snackbar + MiniPlayer + Tab Bar).
+      // Layer 3: Floating Liquid Glass bottom chrome — sibling of chromeBackdrop, refracting
+      // both the ambient glow and all scrolling cards/artwork beneath it.
+      CompositionLocalProvider(LocalLiquidGlass provides chromeGlassConfig) {
         Column(
           modifier = Modifier
             .align(Alignment.BottomCenter)
@@ -215,8 +239,10 @@ fun AuraRoot(
             )
           }
         }
+      }
 
-        // Full-screen immersive Liquid Glass Now Playing sheet.
+      // Full-screen immersive Liquid Glass Now Playing sheet (owns its own acyclic playerBackdrop).
+      CompositionLocalProvider(LocalLiquidGlass provides screenGlassConfig) {
         AnimatedVisibility(
           visibleState = playerVisible,
           enter = slideInVertically(motion.defaultSpatialSpec()) { it } + fadeIn(motion.fastEffectsSpec()),
